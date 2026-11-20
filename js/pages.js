@@ -10,6 +10,7 @@ import { importText, guessMeta, findBpm, findSongMeta } from './importer.js';
 import { tuningPicker, keyPicker, capoPicker } from './pickers.js';
 import { hasMine } from './versions.js';
 import * as Push from './push.js';
+import { inboxSlot } from './inbox.js';
 
 const instEmoji = { guitar: '🎸', ukulele: '🪕', piano: '🎹' };
 const songEmoji = (s) => (s.kind === 'score' ? '🎼' : instEmoji[s.instrument] || '🎸');
@@ -27,6 +28,7 @@ export function homeScreen(root, nav) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Menu', onclick: () => window.openDrawer() }, icon('menu')),
       logo('lg'),
       syncDot(nav)));
+    page.append(inboxSlot(nav, render));
 
     // --- hero: countdown · streak · today
     const st = S.streak();

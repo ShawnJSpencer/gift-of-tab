@@ -809,3 +809,11 @@ html.stage .tech-svg .ev.playing .playbox { fill: rgba(197, 222, 211, .10); stro
 .learn-sound { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; margin: 18px 0 6px; }
 .learn-sound .ls-lab { font-weight: 800; color: var(--muted); }
 .learn-sound .seg-btn { white-space: nowrap; }
+
+/* ---- song inbox */
+.inbox-card { padding: 14px 16px; margin-bottom: 14px; border-left: 6px solid var(--amber); }
+.inbox-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.inbox-emoji { font-size: 1.8rem; }
+.inbox-main { display: flex; flex-direction: column; flex: 1; min-width: 150px; }
+.inbox-main b { font-size: 1.1rem; } .inbox-main span { color: var(--muted); font-weight: 700; font-size: .88rem; }
+.inbox-btns { display: flex; gap: 8px; margin-left: auto; }

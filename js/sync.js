@@ -82,6 +82,7 @@ export function merge(local, remote) {
   const ls = local.settings || {}, rs = remote.settings || {};
   out.settings = { ...((ls.updated || 0) >= (rs.updated || 0) ? ls : rs) };
   out.settings.celebrated = { ...(rs.celebrated || {}), ...(ls.celebrated || {}) };
+  out.settings.inboxSeen = { ...(rs.inboxSeen || {}), ...(ls.inboxSeen || {}) };
   if (out.settings.goal == null) out.settings.goal = 30;
   return out;
 }
