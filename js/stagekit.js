@@ -33,10 +33,28 @@ export function setState() { try { return JSON.parse(sessionStorage.getItem(SET_
 function saveSet(st) { try { st ? sessionStorage.setItem(SET_KEY, JSON.stringify(st)) : sessionStorage.removeItem(SET_KEY); } catch {} }
 export function startSet(pl, rehearse, nav) {
   if (!pl || !pl.songIds.length) return toast('Add some songs to the playlist first');
-  saveSet({ pl: pl.id, start: Date.now(), rehearse: !!rehearse, times: {}, songStart: {} });
+  const show = rehearse ? null : S.newShow(pl); // a live set is saved as a show, for crowd ratings
+  saveSet({ pl: pl.id, start: Date.now(), rehearse: !!rehearse, times: {}, songStart: {}, show: show ? show.id : null });
   nav(`#/song/${pl.songIds[0]}?pl=${pl.id}`);
 }
 export function endSet() { saveSet(null); }
+
+// ---------- crowd ratings (1–5) for songs in a show
+export const FACES = ['😬', '😐', '🙂', '😃', '🔥'];
+export const FACE_WORDS = ['Flat', 'Meh', 'Good', 'Great', 'Crowd went wild'];
+export const rateWhen = () => S.pref('show.rateWhen', 'each'); // 'each' | 'end' | 'off'
+export function ratingRow(value, onPick, big = false) {
+  const row = h('div', { class: 'rate-row' + (big ? ' big' : ''), role: 'radiogroup' });
+  const paint = (v) => { row.innerHTML = ''; FACES.forEach((f, i) => row.append(h('button', { type: 'button', class: 'rate-btn' + (v === i + 1 ? ' on' : ''), title: `${i + 1} — ${FACE_WORDS[i]}`, 'aria-label': `${i + 1} — ${FACE_WORDS[i]}`, 'aria-pressed': String(v === i + 1),
+    onclick: (e) => { e.stopPropagation(); const nv = v === i + 1 && !big ? 0 : i + 1; paint(nv); onPick(nv); } }, h('span', { class: 'rb-face' }, f), h('span', { class: 'rb-n' }, String(i + 1))))); };
+  paint(value || 0);
+  return row;
+}
+// average crowd rating for a song across all shows
+export function crowdFor(songId) {
+  const rs = S.shows().map(s => s.ratings && s.ratings[songId]).filter(Boolean);
+  return rs.length ? { avg: rs.reduce((a, b) => a + b, 0) / rs.length, n: rs.length } : null;
+}
 
 // ---------- takes (recordings) — kept on this device only (they're too big to sync)
 function idb() {
@@ -182,7 +200,7 @@ export function stageKit(o) {
     hud = h('div', { class: 'set-hud' + (st.rehearse ? ' rehearse' : '') },
       info,
       h('button', { type: 'button', class: 'set-nav prev', 'aria-label': 'Previous song', onclick: (e) => { e.stopPropagation(); o.goPl(-1); } }, icon('back')),
-      h('button', { type: 'button', class: 'set-nav next', 'aria-label': next ? 'Next song: ' + next.title : 'End of the set', onclick: (e) => { e.stopPropagation(); next ? o.goPl(1) : finishSet(); } }, next ? icon('next') : icon('check')));
+      h('button', { type: 'button', class: 'set-nav next', 'aria-label': next ? 'Next song: ' + next.title : 'End of the set', onclick: (e) => { e.stopPropagation(); if (next) o.goPl(1); else if (rateWhen() === 'each' && showRec() && !myRating()) showRate(finishSet); else finishSet(); } }, next ? icon('next') : icon('check')));
     o.screen.append(hud); o.screen.classList.add('in-set');
     const paint = () => {
       const s2 = setState(); if (!s2) return;
@@ -197,6 +215,7 @@ export function stageKit(o) {
         h('span', {}, `⏱ ${fmtLen(el)}`),
         diff != null && Math.abs(diff) >= 15 ? h('span', { class: diff > 0 ? 'behind' : 'ahead' }, diff > 0 ? `${fmtLen(diff)} behind` : `${fmtLen(-diff)} ahead`) : null,
         next ? h('span', { class: 'upnext' }, `Up next: ${next.title}`) : h('span', { class: 'upnext' }, 'Last song'),
+        s2.show && rateWhen() !== 'off' ? h('button', { type: 'button', class: 'set-rate', title: 'Rate the crowd for this song', onclick: (e) => { e.stopPropagation(); showRate(null); } }, myRating() ? FACES[myRating() - 1] : '⭐') : null,
         h('button', { type: 'button', class: 'set-end', onclick: (e) => { e.stopPropagation(); finishSet(); } }, 'End')].filter(Boolean));
     };
     paint(); hudTimer = setInterval(paint, 1000);
@@ -242,14 +261,54 @@ export function stageKit(o) {
     if (st.rehearse && !st.times[song.id] && st.songStart[song.id]) st.times[song.id] = Math.round((Date.now() - st.songStart[song.id]) / 1000);
     const total = (Date.now() - st.start) / 1000;
     const rows = o.playlist.songIds.map(id => { const s = S.getSong(id); return s ? { s, t: st.times[id] } : null; }).filter(Boolean);
+    const sh0 = !st.rehearse && st.show && S.db.shows ? S.db.shows[st.show] : null;
+    let venue = null;
+    if (sh0) { sh0.length = Math.round(total); S.touchShow(sh0); }
     const body = h('div', { class: 'form set-summary' },
       h('p', { class: 'big-line' }, `${st.rehearse ? 'Rehearsal' : 'Set'} time: `, h('b', {}, fmtLen(total))),
       st.rehearse ? h('div', { class: 'sum-list' }, rows.map(({ s, t }) => h('div', { class: 'sum-row' }, h('span', {}, s.title), h('b', {}, t ? fmtLen(t) : '–'), songLength(s) && t ? h('small', {}, `planned ${fmtLen(songLength(s))}`) : null))) : null,
+      sh0 ? field('Where was the show?', venue = h('input', { type: 'text', value: sh0.venue || '', placeholder: 'Venue or event (optional)', oninput: (e) => { sh0.venue = e.target.value; S.touchShow(sh0); } })) : null,
+      sh0 && rateWhen() !== 'off' ? h('div', { class: 'sum-rates' }, h('div', { class: 'hint' }, 'How did the crowd react? Change any rating, or fill in the ones you skipped.'),
+        rows.map(({ s }) => h('div', { class: 'sum-rate' }, h('span', {}, s.title), ratingRow((sh0.ratings || {})[s.id], (v) => { sh0.ratings ||= {}; if (v) sh0.ratings[s.id] = v; else delete sh0.ratings[s.id]; S.touchShow(sh0); })))) : null,
       h('div', { class: 'row end' },
         st.rehearse ? btn('Save as song lengths', () => { for (const { s, t } of rows) if (t) { s.lengthMeasured = t; S.touchSong(s); } toast('⏱ Saved — the playlist uses these times now'); }, { cls: 'ghost' }) : null,
+        sh0 ? btn('Crowd stats', () => { endSet(); sh.close(); o.nav('#/shows'); }, { cls: 'ghost', icon: 'chart' }) : null,
         btn('Done', () => { endSet(); sh.close(); o.nav('#/playlist/' + o.playlist.id); }, { cls: 'primary', icon: 'check' })));
     const sh = sheet(st.rehearse ? '🔁 Rehearsal done' : '🎉 That’s the set!', body, { cls: 'small', onClose: () => endSet() });
   }
+
+  // ----- 3b. crowd rating right after a song (before moving on), or any time from the ⭐ in the HUD
+  function showRec() { const s2 = setState(); return s2 && s2.show ? S.db.shows && S.db.shows[s2.show] : null; }
+  function myRating() { const sh = showRec(); return sh && sh.ratings ? sh.ratings[song.id] || 0 : 0; }
+  let rateBox = null, passing = false, rateTimer = 0;
+  function saveRating(v) {
+    const sh = showRec(); if (!sh) return;
+    sh.ratings ||= {}; if (v) sh.ratings[song.id] = v; else delete sh.ratings[song.id];
+    S.touchShow(sh);
+  }
+  function showRate(then) {
+    if (rateBox) rateBox.remove();
+    clearTimeout(rateTimer);
+    const done = () => { clearTimeout(rateTimer); if (rateBox) { rateBox.remove(); rateBox = null; } o.buildBar(); if (then) then(); };
+    const bar = h('div', { class: 'rate-timer' }, h('i', {}));
+    rateBox = h('div', { class: 'rate-box', onclick: (e) => e.stopPropagation() },
+      h('div', { class: 'rate-q' }, 'How did the crowd like ', h('b', {}, song.title || 'that one'), '?'),
+      ratingRow(myRating(), (v) => { saveRating(v); setTimeout(done, 350); }, true),
+      h('div', { class: 'rate-actions' },
+        h('button', { type: 'button', class: 'link-btn', onclick: () => done() }, then ? 'Skip' : 'Close'),
+        then ? h('button', { type: 'button', class: 'link-btn', onclick: () => { S.setPref('show.rateWhen', 'end'); toast('OK — you’ll rate the songs at the end of the set'); done(); } }, 'Rate at the end instead') : null),
+      then ? bar : null);
+    o.screen.append(rateBox);
+    // don't hold up the show: move on by itself after 10 seconds
+    if (then) { requestAnimationFrame(() => bar.firstChild.classList.add('go')); rateTimer = setTimeout(done, 10000); }
+  }
+  // called by the screen before going to the next song: returns true if it showed the rating first
+  function beforeNext() {
+    if (passing || !inSet || rateWhen() !== 'each' || !showRec() || myRating()) return false;
+    showRate(() => { passing = true; o.goPl(1); });
+    return true;
+  }
+  cleanups.push(() => { clearTimeout(rateTimer); if (rateBox) rateBox.remove(); });
 
   // ----- 4. singer view (just chords + lyrics, big)
   function toggleSinger() {
@@ -431,6 +490,7 @@ export function stageKit(o) {
       field('How ready is it?', stat),
       field('Length', len, est ? `Leave empty to use ${song.lengthMeasured ? 'the rehearsal time' : 'the estimate'} (${fmtLen(song.lengthMeasured || est)})` : (song.lengthMeasured ? `Rehearsed: ${fmtLen(song.lengthMeasured)}` : 'minutes:seconds — used for set times and fit-to-song scrolling')),
       fit,
+      crowdFor(song.id) ? h('div', { class: 'plog-card' }, h('b', {}, '🎉 Crowd'), h('span', {}, `${FACES[Math.round(crowdFor(song.id).avg) - 1]} ${crowdFor(song.id).avg.toFixed(1)} average over ${crowdFor(song.id).n} show${crowdFor(song.id).n === 1 ? '' : 's'}`)) : null,
       h('div', { class: 'plog-card' }, h('b', {}, '📈 Practice'), h('span', {}, lg.secs ? `${fmtDur(lg.secs)} in ${Math.max(1, lg.sessions)} session${Math.max(1, lg.sessions) === 1 ? '' : 's'} · last ${ago(lg.last)}` : 'Not practiced yet')),
       field('🎙️ Recordings', takes),
       h('div', { class: 'row end' }, btn('Save', () => {
@@ -462,7 +522,7 @@ export function stageKit(o) {
   }
 
   return {
-    tools, banner, ended, tickSecond, fitSpeed, scroller, inSet,
+    tools, banner, ended, tickSecond, fitSpeed, scroller, inSet, beforeNext,
     isLooping: () => !!loop,
     cleanup() {
       stopLoop(true); clearTimeout(pulseTimer); pulseOn = false; edge.remove();

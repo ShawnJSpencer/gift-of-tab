@@ -8,6 +8,7 @@ import { scoreScreen } from './score/screen.js';
 import { techScreen } from './score/techscreen.js';
 import { tunerScreen } from './tuner.js';
 import { learnScreen } from './learn.js';
+import { showsScreen } from './shows.js';
 import { homeScreen, playlistScreen, calendarScreen, settingsScreen, newSongSheet, importSheet, concertSheet } from './pages.js';
 
 const app = document.getElementById('app');
@@ -32,6 +33,7 @@ window.openDrawer = () => {
     item('tuner', 'Tuner', () => nav('#/tuner')),
     item('learn', 'Learn & quizzes', () => nav('#/learn')),
     item('cal', 'Practice calendar', () => nav('#/calendar')),
+    item('chart', 'Shows & crowd', () => nav('#/shows')),
     item('star', 'Concert date', () => concertSheet(() => route())),
     item('cloud', 'Sync & settings', () => nav('#/settings')),
     pls.length ? h('div', { class: 'dr-label' }, 'Playlists') : null,
@@ -95,6 +97,7 @@ function route() {
   else if (parts[0] === 'tuner') cleanup = tunerScreen(app, nav);
   else if (parts[0] === 'learn') cleanup = learnScreen(app, nav, parts[1]);
   else if (parts[0] === 'calendar') cleanup = calendarScreen(app, nav);
+  else if (parts[0] === 'shows') cleanup = showsScreen(app, nav);
   else if (parts[0] === 'settings') cleanup = settingsScreen(app, nav);
   else cleanup = homeScreen(app, nav);
   curKey = keyOf(location.hash);

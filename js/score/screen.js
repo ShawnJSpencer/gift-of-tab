@@ -609,6 +609,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
   }
   function goPl(d) {
     if (!playlist) return;
+    if (d > 0 && kit && kit.beforeNext()) return; // crowd rating first, during a show
     const j = plIndex + d;
     if (j < 0) return toast('First song in the playlist');
     if (j >= playlist.songIds.length) return toast('That was the last song 🎹');

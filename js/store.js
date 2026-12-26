@@ -13,7 +13,7 @@ export const deviceId = (() => {
 
 function blank() {
   return {
-    v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, push: {}, learn: {}, songlog: {},
+    v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, push: {}, learn: {}, songlog: {}, shows: {},
     settings: { goal: 30, concert: null, celebrated: {}, updated: 0 },
   };
 }
@@ -80,6 +80,16 @@ export const playlists = () => Object.values(db.playlists).sort((a, b) => (a.nam
 export function newPlaylist(name) { const p = { id: uid(), name: name || 'New playlist', songIds: [], created: now(), updated: now() }; db.playlists[p.id] = p; save(); return p; }
 export function touchPlaylist(p) { p.updated = now(); save(); }
 export function deletePlaylist(id) { delete db.playlists[id]; db.deleted[id] = now(); save(); }
+
+// ---- shows (a playlist performed live) with the crowd's reaction to each song, 1–5
+// show = { id, plId, name, venue, date, songs: [{ id, title, artist }], ratings: { songId: 1..5 }, updated }
+export function newShow(pl) {
+  const s = { id: uid(), plId: pl.id, name: pl.name, venue: '', date: now(), songs: pl.songIds.map(id => { const g = db.songs[id]; return { id, title: g ? g.title : '', artist: g ? g.artist || '' : '' }; }), ratings: {}, created: now(), updated: now() };
+  (db.shows ||= {})[s.id] = s; save(); return s;
+}
+export function touchShow(s) { s.updated = now(); save(); }
+export function deleteShow(id) { if (db.shows) delete db.shows[id]; db.deleted[id] = now(); save(); }
+export function shows() { return Object.values(db.shows || {}).sort((a, b) => b.date - a.date); }
 
 // ---- settings
 export function setSetting(k, v) { db.settings[k] = v; db.settings.updated = now(); save(); }

@@ -11,7 +11,7 @@ import { tuningPicker, keyPicker, capoPicker } from './pickers.js';
 import { hasMine } from './versions.js';
 import * as Push from './push.js';
 import { inboxSlot } from './inbox.js';
-import { startSet, songLength, fmtLen, fmtDur, STATUS, printSetList, downloadSet } from './stagekit.js';
+import { startSet, songLength, fmtLen, fmtDur, STATUS, printSetList, downloadSet, crowdFor, FACES, rateWhen } from './stagekit.js';
 
 const instEmoji = { guitar: '🎸', ukulele: '🪕', piano: '🎹' };
 const songEmoji = (s) => (s.kind === 'score' ? '🎼' : instEmoji[s.instrument] || '🎸');
@@ -368,7 +368,10 @@ export function playlistScreen(root, id, nav) {
       h('div', { class: 'sp-actions' },
         btn('Print set list', () => printSetList(p), { cls: 'small ghost', icon: 'list' }),
         btn('Download set backup', () => downloadSet(p), { cls: 'small ghost', icon: 'import' }),
-        btn('Warm up', () => nav('#/learn/warmup'), { cls: 'small ghost', icon: 'mic' }))));
+        btn('Warm up', () => nav('#/learn/warmup'), { cls: 'small ghost', icon: 'mic' }),
+        btn('Crowd stats', () => nav('#/shows'), { cls: 'small ghost', icon: 'chart' })),
+      h('div', { class: 'sp-rate' }, h('span', {}, '🎉 Rate the crowd during a set'),
+        h('div', { class: 'segmented small' }, [['each', 'After each song'], ['end', 'At the end'], ['off', 'Off']].map(([k, l]) => h('button', { type: 'button', class: 'seg-btn' + (rateWhen() === k ? ' on' : ''), onclick: () => { S.setPref('show.rateWhen', k); render(); } }, l))))));
     const list = h('ol', { class: 'pl-list' });
     p.songIds.forEach((sid, i) => {
       const s = S.getSong(sid); if (!s) return;
@@ -377,6 +380,7 @@ export function playlistScreen(root, id, nav) {
         h('span', { class: 'pl-num' }, i + 1),
         h('button', { class: 'pl-open', type: 'button', onclick: () => nav(`#/song/${sid}?pl=${p.id}`) }, h('b', {}, s.title),
           h('span', {}, [s.artist, songLength(s) ? '⏱ ' + fmtLen(songLength(s)) : null, s.capo ? 'Capo ' + s.capo : null, s.instrument !== 'piano' && s.tuningName && s.tuningName !== 'Standard' ? s.tuningName : null].filter(Boolean).join(' · '))),
+        crowdFor(sid) ? h('span', { class: 'crowd-chip', title: `Crowd: ${crowdFor(sid).avg.toFixed(1)} average over ${crowdFor(sid).n} show(s)` }, `${FACES[Math.round(crowdFor(sid).avg) - 1]} ${crowdFor(sid).avg.toFixed(1)}`) : null,
         s.status ? h('span', { class: 'status-chip small ' + s.status, title: STATUS[s.status][1] }, STATUS[s.status][0]) : null,
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Move up', onclick: () => mv(-1), disabled: i === 0 }, icon('up')),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Move down', onclick: () => mv(1), disabled: i === p.songIds.length - 1 }, icon('down')),

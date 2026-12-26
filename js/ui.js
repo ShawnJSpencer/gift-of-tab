@@ -23,6 +23,7 @@ export const ICON = {
   menu: P('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   home: P('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'),
+  chart: P('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   list: P('<path d="M4 6h16M4 12h16M4 18h10"/>'),
   pulse: P('<path d="M2 12h4l2.5-6 4 12 3-9 2 3h4.5"/>'),
   repeat: P('<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>'),

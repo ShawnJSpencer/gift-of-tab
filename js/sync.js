@@ -53,10 +53,10 @@ export function disconnect() { setPref('sync.token', ''); setPref('sync.gist', '
 function newer(a, b) { return (a?.updated || 0) >= (b?.updated || 0) ? a : b; }
 
 export function merge(local, remote) {
-  const out = { v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, settings: {}, push: {}, learn: {}, songlog: {} };
+  const out = { v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, settings: {}, push: {}, learn: {}, songlog: {}, shows: {} };
   out.deleted = { ...(remote.deleted || {}) };
   for (const [k, v] of Object.entries(local.deleted || {})) out.deleted[k] = Math.max(v, out.deleted[k] || 0);
-  for (const key of ['songs', 'playlists']) {
+  for (const key of ['songs', 'playlists', 'shows']) {
     const ids = new Set([...Object.keys(local[key] || {}), ...Object.keys(remote[key] || {})]);
     for (const id of ids) {
       const item = newer(local[key]?.[id], remote[key]?.[id]) || local[key]?.[id] || remote[key]?.[id];
