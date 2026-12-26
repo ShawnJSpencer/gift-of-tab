@@ -18,6 +18,10 @@ const QUIZZES = [
   { id: 'ear', emoji: '👂', title: 'Notes by ear', sub: 'Hear a note, find it on the fretboard — add frets as you improve' },
   { id: 'find', emoji: '🔎', title: 'Find every note', sub: 'One note name — find all of them on the neck' },
   { id: 'read', emoji: '🎼', title: 'Music fundamentals', sub: 'Read notes on the staff and name key signatures' },
+  { id: 'changes', emoji: '🔁', title: 'Chord changes', sub: 'How many clean changes can you make in a minute?' },
+  { id: 'rhythm', emoji: '🥁', title: 'Rhythm & strumming', sub: 'Hear a strumming pattern and pick it — or tap along' },
+  { id: 'chordear', emoji: '🎧', title: 'Chords by ear', sub: 'Major, minor, 7th… name the chord you hear' },
+  { id: 'warmup', emoji: '🎤', title: 'Vocal warm-up', sub: 'A 5-minute routine before you sing — counts as practice', noLevel: true },
 ];
 
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
@@ -45,7 +49,7 @@ export function learnScreen(root, nav, which) {
   let cleanup = () => {};
   if (stats) LS.statsPage(body, nav);
   else if (!quiz) hub(body, nav);
-  else cleanup = ({ chords: chordQuiz, circle: circleQuiz, ear: earQuiz, find: findQuiz, read: readQuiz })[quiz.id](body) || cleanup;
+  else cleanup = ({ chords: chordQuiz, circle: circleQuiz, ear: earQuiz, find: findQuiz, read: readQuiz, changes: changesQuiz, rhythm: rhythmQuiz, chordear: chordEarQuiz, warmup: warmupQuiz })[quiz.id](body) || cleanup;
   return () => { timer.stop(); LS.flush(); cleanup(); };
 }
 
@@ -58,7 +62,7 @@ function hub(body, nav) {
       icon('next')),
     h('div', { class: 'learn-grid' }, QUIZZES.map(q => h('button', { type: 'button', class: 'card learn-card', onclick: () => nav('#/learn/' + q.id) },
       h('span', { class: 'lc-emoji' }, q.emoji), h('b', {}, q.title), h('span', {}, q.sub),
-      h('span', { class: 'lc-level' }, LEVEL_NAME[level(q.id)]),
+      q.noLevel ? null : h('span', { class: 'lc-level' }, LEVEL_NAME[level(q.id)]),
       S.pref('learn.best.' + q.id) ? h('span', { class: 'lc-best' }, '🏆 ' + S.pref('learn.best.' + q.id)) : null))),
     soundPicker());
 }
@@ -598,4 +602,245 @@ function readQuiz(body) {
   function next() { answered = false; mode === 'notes' ? noteRound() : keyRound(); }
   function restart() { right_ = total = streak = 0; last = null; paintScore(); next(); }
   paintControls(); restart();
+}
+
+// ---------- 6. chord-change drill: how many clean changes between two chords in a minute
+const CHANGE_PAIRS = {
+  beg: [['G', 'C'], ['C', 'D'], ['G', 'D'], ['E', 'A'], ['A', 'D'], ['C', 'F'], ['G', 'Em'], ['Am', 'C']],
+  int: [['F', 'C'], ['Bm', 'G'], ['Am', 'F'], ['Dm', 'G'], ['B', 'E'], ['F#m', 'D'], ['Bb', 'F'], ['C#m', 'A'], ['Em', 'Bm']],
+  hard: [['Cmaj7', 'Fmaj7'], ['G7', 'Cadd9'], ['Am7', 'D7'], ['Bm7', 'E7'], ['Dsus4', 'Dsus2'], ['F#m', 'Bm7'], ['G/B', 'C'], ['Bdim', 'Caug'], ['Ab', 'Eb'], ['D/F#', 'Em7']],
+};
+const CHANGE_TARGET = { beg: 30, int: 40, hard: 45 };
+function changesQuiz(body) {
+  let pair = null, running = false, count = 0, left = 60, timer = 0;
+  const bar = instrumentBar(() => pick());
+  const head = h('div', { class: 'learn-prompt' });
+  const stage = h('div', { class: 'change-stage' });
+  const big = h('button', { type: 'button', class: 'change-tap', disabled: true, onclick: (e) => { if (!running) return; count++; paint(); A.click(count % 2 === 1); e.currentTarget.classList.remove('hit'); void e.currentTarget.offsetWidth; e.currentTarget.classList.add('hit'); } }, 'Tap each clean change');
+  const actions = h('div', { class: 'row center' });
+  body.append(levelBar('changes', () => pick()), bar, head, stage, big, actions);
+  const key = () => pair.join('→');
+  const best = () => (S.pref('learn.changebest', {})[key()] || 0);
+  function pick() {
+    stop(true);
+    const s = currentSetup(), L = level('changes');
+    const ok = CHANGE_PAIRS[L].filter(([a, b]) => voicing(a, s.tuning) && voicing(b, s.tuning));
+    if (!ok.length) { head.textContent = 'No chord pairs fit this tuning — try another level or tuning.'; return; }
+    pair = LS.pickSmart('changes', ok, pair ? [pair.join('→')] : [], p => p.join('→'));
+    stage.innerHTML = '';
+    for (const c of pair) { const d = chordDiagram(c, { instrument: s.instrument, tuning: s.tuning }); stage.append(h('div', { class: 'change-card', onclick: () => playChord(c) }, d)); }
+    stage.insertBefore(h('div', { class: 'change-arrow' }, '⇄'), stage.lastChild);
+    count = 0; left = 60; paint();
+    actions.innerHTML = '';
+    actions.append(btn('Start 1-minute drill', start, { cls: 'primary big', icon: 'play' }), btn('Other pair', pick, { cls: 'ghost' }));
+  }
+  function playChord(name) {
+    const s = currentSetup(), v = voicing(name, s.tuning); if (!v) return;
+    const open = openPitches(s.tuning, s.instrument, s.tuningName);
+    A.pluck(v.map((f, i) => (f < 0 ? null : open[i] + f)).filter(x => x != null));
+  }
+  function paint() {
+    head.innerHTML = '';
+    head.append(h('b', { class: 'big-q' }, `${prettyChord(pair[0])} ⇄ ${prettyChord(pair[1])}`),
+      h('div', { class: 'change-stats' },
+        h('span', { class: 'cs-count' }, String(count)), h('span', {}, running ? `changes · ${left}s left` : 'changes'),
+        h('span', { class: 'cs-best' }, best() ? `🏆 best ${best()}` : `goal ${CHANGE_TARGET[level('changes')]}`)));
+  }
+  function start() {
+    stop(true); count = 0; left = 60; running = true; big.disabled = false;
+    actions.innerHTML = ''; actions.append(btn('Stop', () => stop(), { cls: 'ghost' }));
+    let last = Date.now();
+    timer = setInterval(() => { const n = Date.now(); left = Math.max(0, left - Math.round((n - last) / 1000)); last = n; paint(); if (left <= 0) finish(); }, 1000);
+    paint();
+  }
+  function finish() {
+    stop(true);
+    const L = level('changes'), goal = CHANGE_TARGET[L], b = best();
+    LS.record('changes', L, key(), count >= goal, count >= goal ? 1 : 0);
+    if (count > b) { const all = { ...S.pref('learn.changebest', {}) }; all[key()] = count; S.setPref('learn.changebest', all); saveBest('changes', `${count} changes ${prettyChord(pair[0])}⇄${prettyChord(pair[1])}`, (cur) => parseInt(cur, 10) < count); }
+    if (count > b && b) { emojiRain(); toast(`🎉 New best: ${count} (was ${b})`); } else if (count >= goal) { A.chime(); toast(`💪 ${count} changes — goal reached!`); } else toast(`${count} changes — goal is ${goal}. Keep at it!`);
+    paint();
+    actions.innerHTML = ''; actions.append(btn('Again', start, { cls: 'primary big', icon: 'repeat' }), btn('Other pair', pick, { cls: 'ghost' }));
+  }
+  function stop(quiet) { clearInterval(timer); running = false; big.disabled = true; if (!quiet && pair) { paint(); actions.innerHTML = ''; actions.append(btn('Start 1-minute drill', start, { cls: 'primary big', icon: 'play' }), btn('Other pair', pick, { cls: 'ghost' })); } }
+  pick();
+  return () => clearInterval(timer);
+}
+
+// ---------- 7. rhythm: hear a strumming pattern and pick it, or tap along to it
+// 8 slots per bar (eighth notes), 16 on Hard; D = down strum, U = up strum, - = nothing
+const RHYTHMS = {
+  beg: ['D-D-D-D-', 'D-D-D-DU', 'DUDUDUDU', 'D---D---', 'D-DUD-DU', 'D-D-DUDU'],
+  int: ['D-DU-UDU', 'D-DU-UD-', 'D--UD-DU', 'DU-UDU-U', 'D-D-UDUD', '-UDU-UDU', 'D--U-UDU'],
+  hard: ['D-D-DUDUD-D-DUDU', 'D--UD--UD-DUD-DU', 'DUDU-UDUD-DU-UDU', 'D-DUDUDUD-DUDUDU', 'D--UD-DU-UDUD--U', 'DUD-DUD-DUD-DUDU'],
+};
+function rhythmQuiz(body) {
+  let mode = S.pref('learn.rhythmmode', 'hear');
+  let pat = null, answered = false, right_ = 0, total = 0, streak = 0, playing = 0;
+  let nextT = 0; const later = (ms) => { clearTimeout(nextT); nextT = setTimeout(next, ms); };
+  const controls = h('div', { class: 'learn-controls' });
+  const prompt = h('div', { class: 'learn-prompt' });
+  const score = h('div', { class: 'learn-score' });
+  const stage = h('div', { class: 'rhythm-stage' });
+  body.append(levelBar('rhythm', () => next()), controls, prompt, score, stage);
+  const bpm = () => (level('rhythm') === 'hard' ? 76 : 88);
+  const arrows = (p) => h('div', { class: 'rh-pattern' + (p.length > 8 ? ' sixteen' : '') }, [...p].map((c, i) => h('span', { class: 'rh-slot' + (c === 'D' ? ' d' : c === 'U' ? ' u' : '') + ((p.length > 8 ? i % 4 : i % 2) === 0 ? ' beat' : '') }, c === 'D' ? '↓' : c === 'U' ? '↑' : '·')));
+  const counts = (p) => h('div', { class: 'rh-counts' + (p.length > 8 ? ' sixteen' : '') }, [...p].map((_, i) => h('span', {}, p.length > 8 ? (['1', 'e', '&', 'a'][i % 4] === '1' ? String(i / 4 + 1) : ['1', 'e', '&', 'a'][i % 4]) : (i % 2 ? '&' : String(i / 2 + 1)))));
+  function paintControls() {
+    controls.innerHTML = '';
+    const seg = (v, l) => h('button', { type: 'button', class: 'seg-btn' + (mode === v ? ' on' : ''), onclick: () => { mode = v; S.setPref('learn.rhythmmode', v); paintControls(); next(); } }, l);
+    controls.append(h('div', { class: 'segmented' }, seg('hear', '👂 Hear & pick'), seg('tap', '👆 Tap along')));
+  }
+  const paintScore = () => { score.textContent = total ? `✅ ${right_} of ${total}   ·   🔥 streak ${streak}` : ''; };
+  // play a pattern: one bar of clicks, then the pattern twice; returns the start time (ms) of the pattern
+  function playPattern(p, withClicks = true) {
+    clearTimeout(playing);
+    const slots = p.length, slotMs = 60000 / bpm() / (slots / 4), t0 = performance.now() + (withClicks ? 4 * 60000 / bpm() : 0) + 80;
+    const tones = [];
+    if (withClicks) for (let k = 0; k < 4; k++) tones.push([k * 60000 / bpm(), () => A.click(k === 0)]);
+    const chord = [40, 47, 52, 56, 59, 64]; // an open E chord
+    for (let rep = 0; rep < 2; rep++) [...p].forEach((c, i) => {
+      const at = (withClicks ? 4 * 60000 / bpm() : 0) + (rep * slots + i) * slotMs;
+      if (c === 'D') tones.push([at, () => A.pluck(chord, 0.012)]);
+      if (c === 'U') tones.push([at, () => A.pluck(chord.slice(2).reverse(), 0.01)]);
+    });
+    const start = performance.now();
+    let k = 0; tones.sort((a, b) => a[0] - b[0]);
+    const run = () => { const now = performance.now() - start; while (k < tones.length && tones[k][0] <= now + 5) tones[k++][1](); if (k < tones.length) playing = setTimeout(run, 8); };
+    run();
+    return { t0: start + (withClicks ? 4 * 60000 / bpm() : 0), slotMs };
+  }
+  function next() {
+    answered = false; clearTimeout(playing); clearTimeout(nextT);
+    const L = level('rhythm'), list = RHYTHMS[L];
+    pat = LS.pickSmart('rhythm', list, pat ? [pat] : []);
+    stage.innerHTML = '';
+    if (mode === 'hear') {
+      prompt.innerHTML = ''; prompt.append(h('b', { class: 'big-q' }, '👂 Which strumming pattern is this?'), h('div', { class: 'hint' }, `One bar of clicks, then the pattern twice · ${bpm()} BPM`));
+      const opts = shuffle([pat, ...shuffle(list.filter(x => x !== pat)).slice(0, 3)]);
+      const grid = h('div', { class: 'rh-choices' }, opts.map(o => h('button', { type: 'button', class: 'choice rh-choice', onclick: (e) => {
+        if (answered) return; answered = true; total++;
+        const ok = o === pat;
+        LS.record('rhythm', L, pat, ok, ok ? streak + 1 : 0);
+        e.currentTarget.classList.add(ok ? 'right' : 'wrong');
+        grid.querySelectorAll('.rh-choice').forEach(c => { if (c.dataset.p === pat) c.classList.add('right'); });
+        if (ok) { right_++; streak++; right(e.currentTarget, streak % 5 === 0); saveBest('rhythm', `${streak} in a row (${LEVEL_NAME[L].slice(3)})`, (cur) => parseInt(cur, 10) < streak); } else { streak = 0; wrong(e.currentTarget); }
+        paintScore(); later(ok ? 1500 : 3200);
+      }, 'data-p': o }, arrows(o))));
+      stage.append(grid, h('div', { class: 'row center' }, btn('Play it again', () => playPattern(pat), { icon: 'play' }), btn('Skip', next, { cls: 'ghost' })));
+      setTimeout(() => playPattern(pat), 400);
+    } else {
+      prompt.innerHTML = ''; prompt.append(h('b', { class: 'big-q' }, '👆 Tap along'), h('div', { class: 'hint' }, 'Listen to the clicks, then tap the big pad on every strum (↓ and ↑) — twice through'));
+      const pad = h('button', { type: 'button', class: 'tap-pad', disabled: true }, 'Tap here');
+      const res = h('div', { class: 'tap-result' });
+      stage.append(arrows(pat), counts(pat), pad, res, h('div', { class: 'row center' }, btn('Start', go, { cls: 'primary big', icon: 'play' }), btn('Next pattern', next, { cls: 'ghost' })));
+      function go() {
+        const { t0, slotMs } = playPattern(pat);
+        const expect = []; for (let rep = 0; rep < 2; rep++) [...pat].forEach((c, i) => { if (c !== '-') expect.push(t0 + (rep * pat.length + i) * slotMs); });
+        const taps = []; pad.disabled = false; res.textContent = 'Get ready…';
+        pad.onpointerdown = (e) => { e.preventDefault(); taps.push(performance.now()); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); };
+        const endAt = expect[expect.length - 1] + 600 - performance.now();
+        setTimeout(() => { res.textContent = 'Go!'; }, Math.max(0, t0 - performance.now() - 200));
+        setTimeout(() => {
+          pad.disabled = true; pad.onpointerdown = null;
+          const win = Math.min(140, slotMs * 0.45); let hits = 0, off = 0; const used = new Set();
+          for (const t of expect) { let bi = -1, bd = 1e9; taps.forEach((x, i) => { const d = Math.abs(x - t); if (!used.has(i) && d < bd) { bd = d; bi = i; } }); if (bi >= 0 && bd <= win) { hits++; used.add(bi); off += bd; } }
+          const extra = taps.length - used.size, pctv = Math.max(0, Math.round((hits - extra * 0.5) / expect.length * 100));
+          const ok = pctv >= 80; total++; if (ok) { right_++; streak++; } else streak = 0;
+          LS.record('rhythm', level('rhythm'), pat, ok, ok ? streak : 0);
+          res.innerHTML = ''; res.append(h('b', {}, `${pctv}%`), h('span', {}, ` · ${hits}/${expect.length} on time${hits ? ` · avg ${Math.round(off / hits)} ms off` : ''}${extra > 0 ? ` · ${extra} extra` : ''}`));
+          if (ok) right(res, pctv >= 95); else wrong(res);
+          paintScore();
+        }, endAt);
+      }
+    }
+  }
+  paintControls(); next();
+  return () => { clearTimeout(playing); clearTimeout(nextT); };
+}
+
+// ---------- 8. chords by ear: hear a chord, name its kind
+const QUALITIES = {
+  maj: ['Major', [0, 4, 7]], min: ['Minor', [0, 3, 7]], dom7: ['7 (dominant)', [0, 4, 7, 10]], maj7: ['Major 7', [0, 4, 7, 11]], m7: ['Minor 7', [0, 3, 7, 10]],
+  sus2: ['Sus2', [0, 2, 7]], sus4: ['Sus4', [0, 5, 7]], dim: ['Diminished', [0, 3, 6]], aug: ['Augmented', [0, 4, 8]],
+};
+const QUAL_LEVELS = { beg: ['maj', 'min'], int: ['maj', 'min', 'dom7', 'maj7', 'm7'], hard: ['maj', 'min', 'dom7', 'maj7', 'm7', 'sus2', 'sus4', 'dim', 'aug'] };
+function chordEarQuiz(body) {
+  let q = null, root = 48, answered = false, right_ = 0, total = 0, streak = 0; let nextT = 0;
+  const prompt = h('div', { class: 'learn-prompt' }), score = h('div', { class: 'learn-score' }), stage = h('div', {});
+  body.append(levelBar('chordear', () => next()), prompt, score, stage);
+  const sound = (arp) => { const ms = QUALITIES[q][1].map(i => root + i); if (arp) ms.forEach((m, k) => setTimeout(() => A.preview([m]), k * 260)); else A.preview(ms); };
+  function next() {
+    answered = false;
+    const L = level('chordear'), list = QUAL_LEVELS[L];
+    q = LS.pickSmart('chordear', list, q ? [q] : []); root = 45 + Math.floor(Math.random() * 12);
+    prompt.innerHTML = ''; prompt.append(h('b', { class: 'big-q' }, '👂 What kind of chord is this?'), h('div', { class: 'hint' }, L === 'beg' ? 'Major sounds bright and happy; minor sounds sad or serious.' : 'Tip: play it slowly (one note at a time) to hear the inside of the chord.'));
+    const grid = h('div', { class: 'choice-grid' }, list.map(k => h('button', { type: 'button', class: 'choice', onclick: (e) => {
+      if (answered) return; answered = true; total++;
+      const ok = k === q;
+      LS.record('chordear', L, q, ok, ok ? streak + 1 : 0);
+      e.currentTarget.classList.add(ok ? 'right' : 'wrong');
+      grid.querySelectorAll('.choice').forEach(c => { if (c.textContent === QUALITIES[q][0]) c.classList.add('right'); });
+      if (ok) { right_++; streak++; right(e.currentTarget, streak % 5 === 0); saveBest('chordear', `${streak} in a row (${LEVEL_NAME[L].slice(3)})`, (cur) => parseInt(cur, 10) < streak); } else { streak = 0; wrong(e.currentTarget); setTimeout(() => sound(false), 900); }
+      score.textContent = `✅ ${right_} of ${total}   ·   🔥 streak ${streak}`;
+      clearTimeout(nextT); nextT = setTimeout(next, ok ? 1400 : 3000);
+    } }, QUALITIES[k][0])));
+    stage.innerHTML = '';
+    stage.append(grid, h('div', { class: 'row center' }, btn('Play again', () => sound(false), { icon: 'play' }), btn('One note at a time', () => sound(true), { cls: 'ghost' }), btn('Skip', next, { cls: 'ghost' })));
+    setTimeout(() => sound(false), 350);
+  }
+  next();
+  return () => clearTimeout(nextT);
+}
+
+// ---------- 9. vocal warm-up before a set
+const VOICES = { low: ['Low voice', 45, 'bass / baritone'], mid: ['Middle', 48, 'tenor / alto'], high: ['High voice', 55, 'soprano'] };
+const WARMUP = [
+  { t: 'Breathe', s: 60, how: 'Stand tall, shoulders loose. Breathe in through your nose for 4, hold for 4, out slowly on a “sss” for 8. Feel your belly and ribs move, not your shoulders.' },
+  { t: 'Lip trills & hums', s: 60, how: 'Buzz your lips like a motorboat (or hum with lips closed) on an easy pitch. Slide it up and down a little. It warms up without strain.' },
+  { t: 'Sirens', s: 45, how: 'On “ng” (as in sing) or “woo”, slide from your lowest comfortable note to the top and back, like a siren. Keep it light — no pushing.' },
+  { t: '5-note scales', s: 0, notes: [0, 2, 4, 5, 7, 5, 4, 2, 0], vowel: '“mah” or “nee”', how: 'Sing along with each pattern on {v}. Each round moves up a half step — stop when it gets tight, then come back down.' },
+  { t: 'Arpeggios', s: 0, notes: [0, 4, 7, 12, 7, 4, 0], vowel: '“ah” or “oh”', how: 'Sing 1-3-5-8-5-3-1 with each pattern on {v}, keeping the top note relaxed and open.' },
+  { t: 'Cool down', s: 45, how: 'Gentle hums sliding down. Sip some water. You’re ready — have a great set! 🎤' },
+];
+function warmupQuiz(body) {
+  let step = 0, left = 0, timer = 0, round = 0, playTimer = 0;
+  const voiceRow = h('div', { class: 'learn-controls' });
+  const card = h('div', { class: 'card warm-card' });
+  body.append(voiceRow, card);
+  const voice = () => S.pref('learn.voice', 'mid');
+  function paintVoice() {
+    voiceRow.innerHTML = '';
+    voiceRow.append(h('div', { class: 'segmented' }, Object.entries(VOICES).map(([k, [l, , who]]) => h('button', { type: 'button', title: who, class: 'seg-btn' + (voice() === k ? ' on' : ''), onclick: () => { S.setPref('learn.voice', k); round = 0; paintVoice(); paint(); } }, l))));
+  }
+  function playRound() {
+    const st = WARMUP[step]; clearTimeout(playTimer);
+    const base = VOICES[voice()][1] + round, ms = 60000 / 96;
+    A.preview([base, base + 4, base + 7]); // the key chord first
+    st.notes.forEach((n, k) => { playTimer = setTimeout(() => A.preview([base + n]), (k + 1.5) * ms); });
+  }
+  function paint() {
+    clearInterval(timer);
+    const st = WARMUP[step];
+    card.innerHTML = '';
+    card.append(h('div', { class: 'warm-steps' }, WARMUP.map((w, i) => h('span', { class: 'ws' + (i === step ? ' on' : i < step ? ' done' : '') }, i + 1))),
+      h('h2', { class: 'warm-title' }, `${step + 1}. ${st.t}`), h('p', { class: 'warm-how' }, st.how.replace('{v}', st.vowel || '')));
+    if (st.notes) {
+      const label = h('div', { class: 'warm-round' }, `Round ${round + 1} · starts on ${pretty(noteOf(VOICES[voice()][1] + round))}${Math.floor((VOICES[voice()][1] + round) / 12) - 1}`);
+      card.append(label, h('div', { class: 'row center' },
+        btn('Play this round', playRound, { cls: 'primary big', icon: 'play' }),
+        btn('Up a half step', () => { round = Math.min(12, round + 1); paint(); playRound(); }, { icon: 'up' }),
+        btn('Down', () => { round = Math.max(-5, round - 1); paint(); playRound(); }, { cls: 'ghost', icon: 'down' })));
+    } else {
+      left = st.s;
+      const clock = h('div', { class: 'warm-clock' }, fmtTime(left));
+      card.append(clock);
+      timer = setInterval(() => { left--; clock.textContent = fmtTime(Math.max(0, left)); if (left <= 0) { clearInterval(timer); A.chime(); clock.textContent = '✓ Done'; } }, 1000);
+    }
+    card.append(h('div', { class: 'row warm-nav' },
+      step > 0 ? btn('Back', () => { step--; round = 0; paint(); }, { cls: 'ghost', icon: 'back' }) : h('span', {}),
+      step < WARMUP.length - 1 ? btn('Next step', () => { step++; round = 0; paint(); }, { cls: 'primary', icon: 'next' }) : btn('Finish', () => { LS.record('warmup', level('warmup'), 'routine', true, 0); emojiRain(); toast('🎤 Warmed up — go get ’em!'); step = 0; paint(); }, { cls: 'primary', icon: 'check' })));
+  }
+  paintVoice(); paint();
+  return () => { clearInterval(timer); clearTimeout(playTimer); };
 }

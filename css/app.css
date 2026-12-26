@@ -860,7 +860,7 @@ html.stage .stage-banner.retune { color: #FFB49B; background: rgba(178,64,24,.22
 html.stage .status-chip { background: rgba(255,255,255,.09); color: #e8dcd6; }
 /* set mode */
 .set-hud { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
-.set-hud .set-info { position: absolute; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; align-items: center;
+.set-hud .set-info { position: absolute; right: 62px; top: calc(env(safe-area-inset-top, 0px) + 10px); pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; align-items: center;
   max-width: min(560px, 92vw); padding: 7px 12px; border-radius: 16px; background: rgba(97,76,73,.88); color: #fff; font-weight: 800; font-size: .85rem; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 .song-screen.bar-open .set-hud .set-info { top: calc(env(safe-area-inset-top, 0px) + 66px); }
 .set-info .upnext { opacity: .85; } .set-info .behind { color: #FFB49B; } .set-info .ahead { color: #A8E6C0; }
@@ -949,3 +949,34 @@ html.stage .sg-ch { color: #FFB15E; }
 .song-screen.in-set .song-head { margin-top: 46px; }
 .song-screen.in-set .singer-title { margin-top: 40px; }
 @media (max-width: 520px) { .song-screen.in-set .song-head { margin-top: 62px; } }
+
+/* ---- new Learn activities */
+.change-stage { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 8px 0 14px; }
+.change-card { background: var(--card, #fff); border-radius: 18px; padding: 10px; box-shadow: 0 2px 0 rgba(0,0,0,.05); cursor: pointer; }
+.change-card svg { width: clamp(120px, 26vw, 190px); height: auto; }
+.change-arrow { font-size: 2.4rem; color: var(--rust); font-weight: 900; }
+.change-stats { display: flex; gap: 12px; align-items: baseline; justify-content: center; margin-top: 6px; font-weight: 800; color: var(--muted); }
+.cs-count { font-family: var(--display); font-size: 3rem; color: var(--brown); line-height: 1; }
+.cs-best { color: var(--amber); }
+.change-tap, .tap-pad { display: block; width: min(560px, 100%); margin: 10px auto 14px; min-height: 120px; border: 0; border-radius: 26px; background: var(--teal); color: #fff; font-weight: 900; font-size: 1.4rem; box-shadow: 0 6px 0 rgba(47,106,113,.6); touch-action: manipulation; user-select: none; }
+.change-tap:disabled, .tap-pad:disabled { opacity: .45; }
+.change-tap.hit, .tap-pad.hit { animation: tapHit .18s; }
+@keyframes tapHit { 50% { transform: translateY(4px) scale(.98); box-shadow: 0 2px 0 rgba(47,106,113,.6); } }
+.rh-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.rh-choice { padding: 12px 10px; }
+.rh-pattern, .rh-counts { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; width: 100%; max-width: 520px; margin: 0 auto; }
+.rh-pattern.sixteen, .rh-counts.sixteen { grid-template-columns: repeat(16, 1fr); }
+.rh-slot { text-align: center; font-weight: 900; font-size: 1.5rem; color: var(--muted); border-radius: 8px; padding: 4px 0; }
+.rh-pattern.sixteen .rh-slot { font-size: 1.05rem; }
+.rh-slot.beat { background: rgba(97,76,73,.06); } .rh-slot.d { color: var(--rust); } .rh-slot.u { color: var(--teal); }
+.rh-counts span { text-align: center; font-size: .75rem; font-weight: 800; color: var(--muted); }
+.tap-result { text-align: center; font-weight: 800; min-height: 1.6em; } .tap-result b { font-family: var(--display); font-size: 2rem; color: var(--brown); }
+.warm-card { padding: 18px 20px; max-width: 720px; margin: 0 auto; }
+.warm-steps { display: flex; gap: 6px; justify-content: center; margin-bottom: 8px; }
+.ws { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; background: rgba(97,76,73,.08); color: var(--muted); }
+.ws.on { background: var(--rust); color: #fff; } .ws.done { background: rgba(46,139,87,.2); color: #22704A; }
+.warm-title { font-family: var(--display); font-weight: 400; color: var(--rust); text-align: center; margin: 6px 0; }
+.warm-how { font-size: 1.1rem; line-height: 1.45; text-align: center; max-width: 560px; margin: 0 auto 12px; font-weight: 600; }
+.warm-clock { font-family: var(--display); font-size: 4rem; text-align: center; color: var(--brown); margin: 6px 0 12px; }
+.warm-round { text-align: center; font-weight: 900; color: var(--teal); margin-bottom: 10px; }
+.warm-nav { justify-content: space-between; margin-top: 14px; }

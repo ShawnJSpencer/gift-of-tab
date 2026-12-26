@@ -7,7 +7,7 @@
 import { h, btn } from './ui.js';
 import * as S from './store.js';
 
-export const QUIZ_NAMES = { chords: '🃏 Chord flashcards', circle: '⭕ Circle of fifths', ear: '👂 Notes by ear', find: '🔎 Find every note', read: '🎼 Music fundamentals' };
+export const QUIZ_NAMES = { chords: '🃏 Chord flashcards', circle: '⭕ Circle of fifths', ear: '👂 Notes by ear', find: '🔎 Find every note', read: '🎼 Music fundamentals', changes: '🔁 Chord changes', rhythm: '🥁 Rhythm & strumming', chordear: '🎧 Chords by ear', warmup: '🎤 Vocal warm-up' };
 const LV = { beg: '🌱 Beginner', int: '🌿 Intermediate', hard: '🔥 Hard' };
 
 function mine() {
@@ -100,6 +100,9 @@ function itemLabel(quiz, it) {
   if (quiz === 'ear') return pretty(it);
   if (quiz === 'find') return `All the ${pretty(it)}’s`;
   if (quiz === 'read') return pretty(it.replace(/^note:/, '').replace(/^key:/, 'Key: '));
+  if (quiz === 'rhythm') return [...it].map(c => (c === 'D' ? '↓' : c === 'U' ? '↑' : '·')).join('');
+  if (quiz === 'chordear') return ({ maj: 'Major', min: 'Minor', dom7: '7th', maj7: 'Major 7', m7: 'Minor 7', sus2: 'Sus2', sus4: 'Sus4', dim: 'Diminished', aug: 'Augmented' })[it] || it;
+  if (quiz === 'changes') return pretty(it).replace('→', ' ⇄ ');
   return pretty(it);
 }
 
