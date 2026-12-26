@@ -16,8 +16,9 @@ const instEmoji = { guitar: '🎸', ukulele: '🪕', piano: '🎹' };
 const songEmoji = (s) => (s.kind === 'score' ? '🎼' : instEmoji[s.instrument] || '🎸');
 
 // ================= HOME =================
+let homeQuery = ''; // the search box keeps its text when you come back from a song
 export function homeScreen(root, nav) {
-  const view = { tab: S.pref('home.tab', 'songs'), sort: S.pref('home.sort', 'title'), q: '' };
+  const view = { tab: S.pref('home.tab', 'songs'), sort: S.pref('home.sort', 'title'), q: homeQuery };
   const page = h('div', { class: 'home' });
   root.append(page);
   let cdTimer = null;
@@ -83,7 +84,7 @@ export function homeScreen(root, nav) {
       h('div', { class: 'segmented' }, seg('songs', `Tabs (${S.songs().length})`), seg('playlists', `Playlists (${S.playlists().length})`))));
     if (view.tab === 'songs') {
       const sortBtn = (k, label) => h('button', { type: 'button', class: 'chip' + (view.sort === k ? ' on' : ''), onclick: () => { view.sort = k; S.setPref('home.sort', k); renderList(); } }, label);
-      const search = h('input', { class: 'search', type: 'search', placeholder: 'Search tabs…', value: view.q, oninput: (e) => { view.q = e.target.value; renderList(); } });
+      const search = h('input', { class: 'search', type: 'search', placeholder: 'Search tabs…', value: view.q, oninput: (e) => { view.q = homeQuery = e.target.value; renderList(); } });
       const listEl = h('div', { class: 'song-list' });
       const sortRow = h('div', { class: 'sort-row' }, h('span', { class: 'muted' }, 'Sort by'), sortBtn('title', 'Song title'), sortBtn('artist', 'Artist'), sortBtn('updated', 'Recent'));
       lib.append(h('div', { class: 'lib-tools' }, h('label', { class: 'search-wrap' }, icon('search'), search), sortRow), listEl);

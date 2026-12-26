@@ -51,8 +51,31 @@ async function setWake(on) {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && location.hash.startsWith('#/song/')) setWake(true); });
 
+// ---- remember where you were scrolled on list screens (home, playlists, Learn…), so coming back
+// out of a song puts you back at the same spot instead of the top
+const scrollMem = (() => { try { return JSON.parse(sessionStorage.getItem('gotab.scroll') || '{}'); } catch { return {}; } })();
+let curKey = null;
+const keyOf = (hash) => hash.replace(/^#/, '').split('?')[0] || '/';
+function saveScroll() {
+  if (!curKey || curKey.startsWith('/song/')) return;
+  scrollMem[curKey] = window.scrollY;
+  try { sessionStorage.setItem('gotab.scroll', JSON.stringify(scrollMem)); } catch {}
+}
+function restoreScroll(key) {
+  const y = scrollMem[key];
+  if (!y || key.startsWith('/song/')) return;
+  let moved = false;
+  const mark = () => { moved = true; };
+  ['touchstart', 'wheel', 'keydown'].forEach(t => window.addEventListener(t, mark, { once: true, passive: true }));
+  // try a few times: parts of the page (like the song inbox) can fill in a moment later
+  [0, 120, 400, 900].forEach(ms => setTimeout(() => { if (!moved && curKey === key) window.scrollTo(0, Math.min(y, document.documentElement.scrollHeight)); }, ms));
+}
+window.addEventListener('pagehide', saveScroll);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveScroll(); });
+
 // ---- router
 function route() {
+  saveScroll();
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   closeDrawer();
   document.querySelectorAll('.sheet-wrap').forEach(s => s.remove());
@@ -74,6 +97,8 @@ function route() {
   else if (parts[0] === 'calendar') cleanup = calendarScreen(app, nav);
   else if (parts[0] === 'settings') cleanup = settingsScreen(app, nav);
   else cleanup = homeScreen(app, nav);
+  curKey = keyOf(location.hash);
+  restoreScroll(curKey);
 }
 // Safari tints/fades the area under the status bar to match the page — keep that colour in step
 // with what's actually at the top of the screen (menu bar, tab page, or home).
