@@ -13,7 +13,7 @@ export const deviceId = (() => {
 
 function blank() {
   return {
-    v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, push: {}, learn: {},
+    v: 1, songs: {}, playlists: {}, practice: {}, deleted: {}, push: {}, learn: {}, songlog: {},
     settings: { goal: 30, concert: null, celebrated: {}, updated: 0 },
   };
 }
@@ -51,7 +51,7 @@ export function mergeLearn(a = {}, b = {}) {
 export function replaceAll(data) {
   // Quiz stats only ever grow: whatever arrives (another device, an older copy of the app on
   // another device), keep the larger counts so a sync can never wipe them.
-  data = { ...data, learn: mergeLearn(db.learn || {}, data.learn || {}) };
+  data = { ...data, learn: mergeLearn(db.learn || {}, data.learn || {}), songlog: mergeLearn(db.songlog || {}, data.songlog || {}) };
   // Keep the same song/playlist objects where possible so open screens stay bound to live data.
   const keep = { songs: db.songs || {}, playlists: db.playlists || {} };
   for (const k of Object.keys(db)) delete db[k];
@@ -94,6 +94,18 @@ export function addPractice(seconds) {
   const mine = (db.practice[deviceId] ||= {});
   mine[k] = (mine[k] || 0) + seconds;
   save('practice');
+}
+// Per-song practice log, one bucket per device like practice time: songlog[device][songId] = [seconds, sessions, lastTime]
+export function addSongTime(id, seconds, newSession = false) {
+  const L = (db.songlog ||= {}), mine = (L[deviceId] ||= {});
+  const v = (mine[id] ||= [0, 0, 0]);
+  v[0] += seconds; if (newSession) v[1]++; v[2] = Date.now();
+  save('practice');
+}
+export function songLog(id) {
+  const out = [0, 0, 0];
+  for (const dev of Object.values(db.songlog || {})) { const v = dev[id]; if (v) { out[0] += v[0] || 0; out[1] += v[1] || 0; out[2] = Math.max(out[2], v[2] || 0); } }
+  return { secs: out[0], sessions: out[1], last: out[2] };
 }
 export function practiceOn(k) {
   let t = 0; for (const dev of Object.values(db.practice)) t += dev[k] || 0; return t;

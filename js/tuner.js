@@ -32,6 +32,10 @@ function detectPitch(buf, sr) {
 }
 
 export function tunerScreen(root, nav) {
+  // opened from a song's retune warning: #/tuner?mode=guitar&t=Drop D&n=D,A,D,G,B,E&back=#/song/…
+  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+  const back = q.get('back'), songNotes = (q.get('n') || '').split(',').filter(Boolean), songTName = q.get('t') || '';
+  if (q.get('mode')) S.setPref('tuner.mode', q.get('mode') === 'ukulele' ? 'ukulele' : 'guitar');
   let mode = S.pref('tuner.mode', 'guitar');
   let a4 = S.pref('tuner.a4', 440);
   let locked = null; // string index the player picked, or null for automatic
@@ -45,6 +49,7 @@ export function tunerScreen(root, nav) {
   const head = h('header', { class: 'page-head' },
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Menu', onclick: () => window.openDrawer() }, icon('menu')),
     h('h1', { class: 'page-title' }, '🎚️ Tuner'),
+    back ? h('button', { type: 'button', class: 'btn small primary tuner-back', onclick: () => nav(back) }, icon('back'), h('span', {}, 'Back to song')) : null,
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Home', onclick: () => nav('#/') }, icon('home')));
   const modeRow = h('div', { class: 'segmented tuner-modes' });
   const tuningRow = h('div', { class: 'tuner-tuning' });
@@ -73,7 +78,11 @@ export function tunerScreen(root, nav) {
     return s;
   }
 
-  const tunings = () => (mode === 'ukulele' ? TUNINGS.ukulele : TUNINGS.guitar);
+  const baseTunings = () => (mode === 'ukulele' ? TUNINGS.ukulele : TUNINGS.guitar);
+  // the song's own tuning, if it isn't one of the presets
+  const songT = songNotes.length && !baseTunings().some(t => t.notes.join(' ') === songNotes.join(' ')) ? { name: songTName && songTName !== 'Custom' ? songTName + ' (this song)' : 'This song', notes: songNotes } : null;
+  const tunings = () => (songT ? [songT, ...baseTunings()] : baseTunings());
+  if (songNotes.length) { const match = tunings().find(t => t.notes.join(' ') === songNotes.join(' ')); if (match) S.setPref('tuner.t.' + mode, match.name); }
   const curTuning = () => { const name = S.pref('tuner.t.' + mode, tunings()[0].name); return tunings().find(t => t.name === name) || tunings()[0]; };
   const targets = () => { if (mode === 'chromatic') return []; const t = curTuning(); return openPitches(t.notes, mode, t.name); };
 

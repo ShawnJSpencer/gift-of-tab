@@ -81,7 +81,10 @@ export function play(score, bpm, fromT, onStep, onEnd, opts = {}) {
   return { stop: () => { stopped = true; inner && inner.stop(); } };
 }
 function playNow(c, score, bpm, fromT, onStep, onEnd, opts) {
-  const { events, total } = timeline(score, opts.pitches);
+  const tl = timeline(score, opts.pitches);
+  // opts.toT: stop at this time (for looping a few bars); notes ringing past it are cut there
+  const total = opts.toT != null ? Math.min(opts.toT, tl.total) : tl.total;
+  const events = opts.toT != null ? tl.events.filter(e => e.time < total).map(e => (e.time + e.dur > total ? { ...e, dur: total - e.time } : e)) : tl.events;
   const sec = tempoMap(score, bpm || 80); // follows tempo changes bar by bar
   const t0 = c.currentTime + 0.12 - sec(fromT);
   const evs = events.filter(e => e.time >= fromT);

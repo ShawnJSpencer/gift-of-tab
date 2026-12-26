@@ -2,6 +2,7 @@
 import { h, icon, btn, sheet, toast, confirmBox, field } from '../ui.js';
 import * as S from '../store.js';
 import { countInButton, stopCountIn } from '../countin.js';
+import { stageKit } from '../stagekit.js';
 import * as V from '../versions.js';
 import { emojiRain } from '../art.js';
 import { tuningPicker } from '../pickers.js';
@@ -47,6 +48,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
   let dur = 'q', dotOn = false;
   let undo = [], redo = [];
   let player = null, playing = false, layout = null;
+  let kit = null;
   const playlist = ctx.pl ? S.db.playlists[ctx.pl] : null;
   const plIndex = playlist ? playlist.songIds.indexOf(songId) : -1;
 
@@ -97,6 +99,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
       tb(sc().notation !== false ? 'Notes on' : 'Notes off', 'music', toggleNotation, 'Show or hide the standard notation staff'),
       tb(S.pref('stage') ? 'Day' : 'Stage', 'moon', () => { S.setPref('stage', !S.pref('stage')); applyStage(); buildBar(); topColor(); }, 'Stage (dark) mode'),
       tb('Tab', 'gear', techSettings, 'Title, tuning, capo, key, time signature, tempo'),
+      ...(kit ? kit.tools(tb, sep) : []),
       sep(), timerPill);
     topbar.append(...items);
     updateTimer();
@@ -115,6 +118,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
     if (song.artist) head.append(h('div', { class: 'song-artist' }, song.artist));
     head.onclick = mode === 'edit' ? techSettings : null;
     meta.innerHTML = '';
+    bannerHost.replaceChildren(kit ? kit.banner() : '');
     const mine = V.isMine(song);
     if (song.capo) meta.append(h('span', { class: 'capo' }, `Capo ${song.capo}`));
     meta.append(
@@ -139,7 +143,8 @@ export function techScreen(root, songId, ctx = {}, nav) {
 
   // ---------- drawing
   const foot = h('div', {});
-  scroll.append(head, meta, wrap, foot, h('div', { class: 'scroll-pad' }));
+  const bannerHost = h('div', {});
+  scroll.append(head, meta, bannerHost, wrap, foot, h('div', { class: 'scroll-pad' }));
   function draw() {
     if (mode === 'edit' && sel) ensureBar(sel.m);
     layout = renderTech(sc(), song, { width: Math.max(260, scroll.clientWidth - 28), sp: spPx(), sel: mode === 'edit' ? sel : null, tempoScale: M.tempoScale(sc(), song.bpm || 90) });
@@ -427,7 +432,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
     if (pausedAt != null && !player) { pausedAt = lastT = M.barStart(s0, bar); seek.set(bar); return; } // stay paused at the new spot
     startPlay(bar);
   }
-  function startPlay(fromBar, fromT) {
+  function startPlay(fromBar, fromT, opt = {}) {
     if (!sc().measures.some(x => x.g.some(e => !e.rest))) return toast('Add some notes first');
     if (!M.timeline(sc(), (e) => pitchesOf(e, song)).events.length) return toast('None of these notes could be turned into sound — check the tuning in Tab settings.', 4500);
     if (player) { player.stop(); player = null; }
@@ -435,7 +440,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
     pausedAt = null; lastT = from; seek.setPaused(false);
     wrap.classList.add('is-playing');
     seek.setBars(sc().measures.length); seek.set(M.barAtTime(sc(), from)); seek.toggle(true);
-    player = A.play(sc(), song.bpm || 90, from, (refs, t) => {
+    player = A.play(sc(), (song.bpm || 90) * (opt.scale || 1), from, (refs, t) => {
       lastT = t;
       seek.set(M.barAtTime(sc(), t));
       wrap.querySelectorAll('.ev.playing').forEach(x => x.classList.remove('playing'));
@@ -445,7 +450,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
         const rr = first.getBoundingClientRect(), limit = (mode === 'edit' ? keypad.getBoundingClientRect().top : window.innerHeight) * 0.72;
         if (rr.top > limit || rr.top < 40) scroll.scrollBy({ top: rr.top - 140, behavior: 'smooth' });
       }
-    }, () => stopPlay(), { pitches: (e) => pitchesOf(e, song), timbre: 'pluck', onStuck: () => { stopPlay(); toast('🔇 The sound didn’t start — tap Play again. If it stays quiet, check the volume and that the iPad isn’t on silent.', 5000); } });
+    }, opt.onEnd || (() => { stopPlay(); if (kit) kit.ended(); }), { toT: opt.toT, pitches: (e) => pitchesOf(e, song), timbre: 'pluck', onStuck: () => { stopPlay(); toast('🔇 The sound didn’t start — tap Play again. If it stays quiet, check the volume and that the iPad isn’t on silent.', 5000); } });
     playing = true; buildBar();
   }
   function stopPlay() {
@@ -519,6 +524,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
     if (paused || (editPause && !playing) || document.visibilityState !== 'visible') return;
     const before = S.practiceOn(S.dayKey()) + pending;
     pending++;
+    if (kit) kit.tickSecond();
     if (pending >= 10) { S.addPractice(pending); pending = 0; }
     const after = S.practiceOn(S.dayKey()) + pending;
     if (before < goal() && after >= goal()) celebrate();
@@ -540,6 +546,9 @@ export function techScreen(root, songId, ctx = {}, nav) {
   const offChange = S.onChange((kind) => { if (kind === 'sync' && !player) { if (!song.tech) song.tech = newTech(); fixSel(); renderMeta(); draw(); } });
 
   screen.classList.toggle('editing', mode === 'edit');
+  kit = stageKit({ kind: 'tech', screen, scroll, song, playlist, plIndex, nav, goPl, isEditing: () => mode === 'edit',
+    bpm: () => song.bpm || 90, beatsPerBar: () => sc().time[1] === 8 && sc().time[0] % 3 === 0 ? sc().time[0] / 3 : sc().time[0], buildBar, rerender: () => renderMeta(),
+    play: { isOn: () => !!player, stop: () => stopPlay(), score: sc, playRange: (fromT, toT, scale, onEnd) => startPlay(fromT == null ? 0 : null, fromT, { toT, scale, onEnd }) } });
   if (S.pref('barPinned', false)) screen.classList.add('bar-open');
   topColor(); buildBar(); renderMeta(); draw(); renderPad();
   lastW = scroll.clientWidth;
@@ -548,6 +557,7 @@ export function techScreen(root, songId, ctx = {}, nav) {
 
   return () => {
     stopCountIn();
+    if (kit) kit.cleanup();
     if (pending) S.addPractice(pending);
     stopPlay(); clearInterval(tick);
     window.removeEventListener('resize', onResize);

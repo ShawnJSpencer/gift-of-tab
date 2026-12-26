@@ -42,6 +42,7 @@ function openMenu(anchor, opts) {
   setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
 }
 
+export function startCountIn(kind, opts) { start(kind || S.pref('countin.kind', opts.bpm() ? 'b1' : 's5'), opts); }
 function start(kind, opts) {
   stopCountIn();
   const beats = kind[0] === 'b';
@@ -70,7 +71,7 @@ function start(kind, opts) {
     num.textContent = '▶'; sub.textContent = 'Go!'; el.classList.add('go');
     setTimeout(() => el.remove(), 650);
     opts.refresh && opts.refresh();
-    if (S.pref('countin.then', true)) opts.onDone && opts.onDone();
+    if (opts.force || S.pref('countin.then', true)) opts.onDone && opts.onDone();
   }
   function cancel() { clearTimeout(timer); el.remove(); live = null; opts.refresh && opts.refresh(); }
   live = { cancel };

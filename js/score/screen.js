@@ -2,6 +2,7 @@
 import { h, icon, btn, sheet, toast, confirmBox, field } from '../ui.js';
 import * as S from '../store.js';
 import { countInButton, stopCountIn } from '../countin.js';
+import { stageKit } from '../stagekit.js';
 import * as V from '../versions.js';
 import { emojiRain } from '../art.js';
 import { transposeChord } from '../theory.js';
@@ -45,6 +46,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
   const lastMidi = { t: 72, b: 48 };
   let undo = [], redo = [];
   let player = null, layout = null;
+  let kit = null;
   const playlist = ctx.pl ? S.db.playlists[ctx.pl] : null;
   const plIndex = playlist ? playlist.songIds.indexOf(songId) : -1;
 
@@ -96,6 +98,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
       sep(),
       tb(S.pref('stage') ? 'Day' : 'Stage', 'moon', () => { S.setPref('stage', !S.pref('stage')); applyStage(); buildBar(); topColor(); }, 'Stage (dark) mode'),
       tb('Score', 'gear', scoreSettings, 'Title, key, time signature, tempo'),
+      ...(kit ? kit.tools(tb, sep) : []),
       sep(), timerPill);
     topbar.append(...items);
     updateTimer();
@@ -113,6 +116,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
     if (song.artist) head.append(h('div', { class: 'song-artist' }, song.artist));
     head.onclick = mode === 'edit' ? scoreSettings : null;
     meta.innerHTML = '';
+    bannerHost.replaceChildren(kit ? kit.banner() : '');
     const mine = V.isMine(song);
     meta.append(
       h('span', { class: 'tuning' }, '🎼 Piano · sheet music'),
@@ -136,7 +140,8 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
 
   // ---------- drawing
   const foot = h('div', {});
-  scroll.append(head, meta, wrap, foot, h('div', { class: 'scroll-pad' }));
+  const bannerHost = h('div', {});
+  scroll.append(head, meta, bannerHost, wrap, foot, h('div', { class: 'scroll-pad' }));
   function draw() {
     const width = Math.max(260, scroll.clientWidth - 28);
     const s = sc();
@@ -519,7 +524,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
     if (pausedAt != null && !player) { pausedAt = lastT = M.barStart(s0, bar); seek.set(bar); return; } // stay paused at the new spot
     startPlay(bar);
   }
-  function startPlay(fromBar, fromT) {
+  function startPlay(fromBar, fromT, opt = {}) {
     const s = sc();
     if (!s.measures.some(x => x.t.length || x.b.length)) return toast('Add some notes first');
     if (player) { player.stop(); player = null; }
@@ -527,7 +532,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
     pausedAt = null; lastT = from; seek.setPaused(false);
     wrap.classList.add('is-playing');
     seek.setBars(s.measures.length); seek.set(M.barAtTime(s, from)); seek.toggle(true);
-    player = A.play(s, song.bpm || 80, from, (refs, t) => {
+    player = A.play(s, (song.bpm || 80) * (opt.scale || 1), from, (refs, t) => {
       lastT = t;
       seek.set(M.barAtTime(s, t));
       wrap.querySelectorAll('.ev.playing').forEach(x => x.classList.remove('playing'));
@@ -537,7 +542,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
         const rr = first.getBoundingClientRect(), limit = (mode === 'edit' ? keypad.getBoundingClientRect().top : window.innerHeight) * 0.72;
         if (rr.top > limit || rr.top < 40) scroll.scrollBy({ top: rr.top - 120, behavior: 'smooth' });
       }
-    }, () => { stopPlay(); }, { onStuck: () => { stopPlay(); toast('🔇 The sound didn’t start — tap Play again. If it stays quiet, check the volume and that the iPad isn’t on silent.', 5000); } });
+    }, opt.onEnd || (() => { stopPlay(); if (kit) kit.ended(); }), { toT: opt.toT, onStuck: () => { stopPlay(); toast('🔇 The sound didn’t start — tap Play again. If it stays quiet, check the volume and that the iPad isn’t on silent.', 5000); } });
     playing = true; buildBar();
   }
   let playing = false;
@@ -625,6 +630,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
     if (paused || (editPause && !playing) || document.visibilityState !== 'visible') return;
     const before = S.practiceOn(S.dayKey()) + pending;
     pending++;
+    if (kit) kit.tickSecond();
     if (pending >= 10) { S.addPractice(pending); pending = 0; }
     const after = S.practiceOn(S.dayKey()) + pending;
     if (before < goal() && after >= goal()) celebrate();
@@ -649,6 +655,9 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
 
   // ---------- go
   screen.classList.toggle('editing', mode === 'edit');
+  kit = stageKit({ kind: 'score', screen, scroll, song, playlist, plIndex, nav, goPl, isEditing: () => mode === 'edit',
+    bpm: () => song.bpm || 80, beatsPerBar: () => sc().time[1] === 8 && sc().time[0] % 3 === 0 ? sc().time[0] / 3 : sc().time[0], buildBar, rerender: () => renderMeta(),
+    play: { isOn: () => !!player, stop: () => stopPlay(), score: sc, playRange: (fromT, toT, scale, onEnd) => startPlay(fromT == null ? 0 : null, fromT, { toT, scale, onEnd }) } });
   if (S.pref('barPinned', false)) screen.classList.add('bar-open');
   topColor(); buildBar(); renderMeta(); draw(); renderPad();
   lastW = scroll.clientWidth;
@@ -657,6 +666,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
 
   return () => {
     stopCountIn();
+    if (kit) kit.cleanup();
     if (pending) S.addPractice(pending);
     stopPlay();
     clearInterval(tick);

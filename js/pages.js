@@ -11,6 +11,7 @@ import { tuningPicker, keyPicker, capoPicker } from './pickers.js';
 import { hasMine } from './versions.js';
 import * as Push from './push.js';
 import { inboxSlot } from './inbox.js';
+import { startSet, songLength, fmtLen, fmtDur, STATUS, printSetList, downloadSet } from './stagekit.js';
 
 const instEmoji = { guitar: '🎸', ukulele: '🪕', piano: '🎹' };
 const songEmoji = (s) => (s.kind === 'score' ? '🎼' : instEmoji[s.instrument] || '🎸');
@@ -61,6 +62,17 @@ export function homeScreen(root, nav) {
         h('div', { class: 'big-ring', style: { '--p': pct } }, h('span', {}, Math.floor(today / 60))),
         h('div', {}, h('div', { class: 'today-min' }, `${Math.floor(today / 60)} of ${S.db.settings.goal || 30} min`), h('div', { class: 'cd-small' }, pct >= 1 ? 'Goal smashed 🎉' : 'Counts while a tab or quiz is open'))));
     page.append(h('div', { class: 'hero-grid' }, cdCard, streakCard, todayCard));
+
+    // --- songs you haven't touched in a while (from the per-song practice log)
+    const all = S.songs();
+    if (all.length >= 3) {
+      const stale = all.map(s => ({ s, last: S.songLog(s.id).last })).filter(x => Date.now() - x.last > 5 * 864e5)
+        .sort((a, b) => a.last - b.last || (b.s.status === 'ready') - (a.s.status === 'ready')).slice(0, 5);
+      if (stale.length) page.append(h('div', { class: 'card stale-card' },
+        h('div', { class: 'hero-kicker' }, '🕰️ Haven’t played these lately'),
+        h('div', { class: 'stale-row' }, stale.map(({ s, last }) => h('button', { type: 'button', class: 'stale-chip', onclick: () => nav('#/song/' + s.id) },
+          h('b', {}, s.title), h('span', {}, last ? `${Math.floor((Date.now() - last) / 864e5)} days ago` : 'not yet'))))));
+    }
 
     // --- file menu: new / import / recent
     const recent = S.songs().sort((a, b) => b.updated - a.updated).slice(0, 12);
@@ -340,22 +352,38 @@ export function playlistScreen(root, id, nav) {
     const name = h('input', { class: 'pl-name', value: p.name, 'aria-label': 'Playlist name', oninput: (e) => { p.name = e.target.value; S.touchPlaylist(p); } });
     page.append(pageHead(nav, name),
       h('div', { class: 'row wrap' },
-        btn('Play from the top', () => p.songIds.length ? nav(`#/song/${p.songIds[0]}?pl=${p.id}`) : toast('Add some songs first'), { cls: 'primary big', icon: 'play' }),
+        btn('Start set', () => startSet(p, false, nav), { cls: 'primary big', icon: 'play' }),
+        btn('Rehearse', () => startSet(p, true, nav), { cls: 'big', icon: 'repeat' }),
+        btn('Browse', () => p.songIds.length ? nav(`#/song/${p.songIds[0]}?pl=${p.id}`) : toast('Add some songs first'), { cls: 'ghost', icon: 'next' }),
         btn('Add tabs', () => addSongs(p, render), { icon: 'plus' }),
         btn('Delete playlist', async () => { if (await confirmBox(`Delete the playlist "${p.name}"? The tabs stay in your library.`)) { S.deletePlaylist(p.id); nav('#/'); } }, { cls: 'ghost danger', icon: 'trash' })));
+    // set planner: total length and how ready the set is
+    const songsIn = p.songIds.map(x => S.getSong(x)).filter(Boolean);
+    let total = 0, unknown = 0; for (const s of songsIn) { const L = songLength(s); if (L) total += L; else unknown++; }
+    const ready = songsIn.filter(s => s.status === 'ready').length;
+    if (songsIn.length) page.append(h('div', { class: 'card set-plan' },
+      h('div', { class: 'sp-stat' }, h('b', {}, total ? fmtLen(total) : '–'), h('span', {}, unknown ? `set length (${unknown} song${unknown === 1 ? '' : 's'} without a length)` : 'set length')),
+      h('div', { class: 'sp-stat' }, h('b', {}, `${ready}/${songsIn.length}`), h('span', {}, 'stage-ready'),
+        h('div', { class: 'sp-bar' }, h('i', { style: { width: (ready / songsIn.length * 100) + '%' } }))),
+      h('div', { class: 'sp-actions' },
+        btn('Print set list', () => printSetList(p), { cls: 'small ghost', icon: 'list' }),
+        btn('Download set backup', () => downloadSet(p), { cls: 'small ghost', icon: 'import' }),
+        btn('Warm up', () => nav('#/learn/warmup'), { cls: 'small ghost', icon: 'mic' }))));
     const list = h('ol', { class: 'pl-list' });
     p.songIds.forEach((sid, i) => {
       const s = S.getSong(sid); if (!s) return;
       const mv = (d) => { const j = i + d; if (j < 0 || j >= p.songIds.length) return; p.songIds.splice(i, 1); p.songIds.splice(j, 0, sid); S.touchPlaylist(p); render(); };
       list.append(h('li', { class: 'pl-item' },
         h('span', { class: 'pl-num' }, i + 1),
-        h('button', { class: 'pl-open', type: 'button', onclick: () => nav(`#/song/${sid}?pl=${p.id}`) }, h('b', {}, s.title), h('span', {}, s.artist || '')),
+        h('button', { class: 'pl-open', type: 'button', onclick: () => nav(`#/song/${sid}?pl=${p.id}`) }, h('b', {}, s.title),
+          h('span', {}, [s.artist, songLength(s) ? '⏱ ' + fmtLen(songLength(s)) : null, s.capo ? 'Capo ' + s.capo : null, s.instrument !== 'piano' && s.tuningName && s.tuningName !== 'Standard' ? s.tuningName : null].filter(Boolean).join(' · '))),
+        s.status ? h('span', { class: 'status-chip small ' + s.status, title: STATUS[s.status][1] }, STATUS[s.status][0]) : null,
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Move up', onclick: () => mv(-1), disabled: i === 0 }, icon('up')),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Move down', onclick: () => mv(1), disabled: i === p.songIds.length - 1 }, icon('down')),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove from playlist', onclick: () => { p.songIds.splice(i, 1); S.touchPlaylist(p); render(); } }, icon('x'))));
     });
     page.append(p.songIds.length ? list : h('div', { class: 'empty' }, 'No songs yet — tap “Add tabs”.'));
-    page.append(h('p', { class: 'hint' }, 'On stage: swipe left/right on a song to move through the playlist, or use the arrows in the hidden menu.'));
+    page.append(h('p', { class: 'hint' }, 'Start set shows a set clock, what’s up next and big next/back buttons. Rehearse runs the whole set for you — count-in, scroll or play, then on to the next song — and times each one. A page-turner pedal (or keyboard arrows) turns pages and moves to the next song.'));
   }
   render();
 }

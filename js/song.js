@@ -2,6 +2,7 @@
 import { h, icon, btn, sheet, toast, confirmBox, field } from './ui.js';
 import * as S from './store.js';
 import { countInButton, stopCountIn } from './countin.js';
+import { stageKit } from './stagekit.js';
 import { TUNINGS, INSTRUMENTS, COMMON_CHORDS, voicing, transposeChord, isChord, SHARPS } from './theory.js';
 import { uid, newTabBlock, newMeasure, emptyCol, resizeStrings, songChords } from './model.js';
 import { chordDiagram, emojiRain, logo } from './art.js';
@@ -19,6 +20,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
 
   let mode = ctx.edit ? 'edit' : 'view';
   let cursor = null; // {b: blockId, m, c, kind: 'fret'|'lyric', s}
+  let kit = null;
   let undo = [], redo = [];
   const playlist = ctx.pl ? S.db.playlists[ctx.pl] : null;
   const plIndex = playlist ? playlist.songIds.indexOf(songId) : -1;
@@ -81,6 +83,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
       tb('Chords', 'grid', toggleStrip, 'Show chord diagrams'),
       tb(S.pref('stage') ? 'Day' : 'Stage', 'moon', () => { S.setPref('stage', !S.pref('stage')); applyStage(); buildBar(); topColor(); }, 'Stage (dark) mode'),
       tb('Song', 'gear', songSettings, 'Song settings: tuning, capo, instrument'),
+      ...(kit ? kit.tools(tb, sep) : []),
       sep(), timerPill);
     topbar.append(...items);
     updateTimer();
@@ -215,6 +218,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
       bpmChip(),
       stageBadge());
     scroll.append(meta);
+    if (kit) scroll.append(kit.banner());
     song.blocks.forEach((b, i) => {
       if (mode === 'edit') scroll.append(addBar(i));
       scroll.append(renderBlock(b));
@@ -739,19 +743,24 @@ export function songScreen(root, songId, ctx = {}, nav) {
   const auto = { on: false, raf: 0, acc: 0, last: 0 };
   const speedLabel = () => (song.scrollSpeed || 20) + '';
   function setSpeed(d) { song.scrollSpeed = Math.max(4, Math.min(160, (song.scrollSpeed || 20) + d * (song.scrollSpeed >= 40 ? 8 : 4))); commit(); buildBar(); }
+  const autoEl = () => (kit ? kit.scroller() : scroll); // the singer view scrolls on its own
   function toggleAuto() {
     auto.on = !auto.on;
-    if (auto.on) { auto.acc = scroll.scrollTop; auto.last = performance.now(); auto.raf = requestAnimationFrame(stepAuto); }
+    if (auto.on) {
+      const fit = kit && autoEl() === scroll && kit.fitSpeed(); if (fit) song.scrollSpeed = fit;
+      auto.acc = autoEl().scrollTop; auto.last = performance.now(); auto.raf = requestAnimationFrame(stepAuto);
+    }
     else cancelAnimationFrame(auto.raf);
     buildBar();
   }
   function stepAuto(t) {
     if (!auto.on) return;
     const dt = Math.min(0.1, (t - auto.last) / 1000); auto.last = t;
-    if (Math.abs(scroll.scrollTop - auto.acc) > 3) auto.acc = scroll.scrollTop; // user scrolled by hand
+    const el = autoEl();
+    if (Math.abs(el.scrollTop - auto.acc) > 3) auto.acc = el.scrollTop; // user scrolled by hand
     auto.acc += (song.scrollSpeed || 20) * dt;
-    scroll.scrollTop = auto.acc;
-    if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) { auto.on = false; buildBar(); return; }
+    el.scrollTop = auto.acc;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) { auto.on = false; buildBar(); if (kit) kit.ended(); return; }
     auto.raf = requestAnimationFrame(stepAuto);
   }
 
@@ -776,6 +785,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
     if (paused || editPause || document.visibilityState !== 'visible') return;
     const before = S.practiceOn(S.dayKey()) + pending;
     pending++;
+    if (kit) kit.tickSecond();
     if (pending >= 10) { S.addPractice(pending); pending = 0; }
     const after = S.practiceOn(S.dayKey()) + pending;
     if (before < goal() && after >= goal()) celebrate();
@@ -794,6 +804,11 @@ export function songScreen(root, songId, ctx = {}, nav) {
     toast(`${e} Daily goal reached — ${S.db.settings.goal || 30} minutes! ${e}`, 4500);
   }
 
+  // ---------- stage kit (pedals, set mode, singer view, pulse, lock, recording, stage notes…)
+  kit = stageKit({ kind: 'tab', screen, scroll, song, playlist, plIndex, nav, goPl, isEditing: () => mode === 'edit',
+    bpm: () => song.bpm || 0, beatsPerBar: () => song.beats || 4, buildBar, rerender: () => renderAll(),
+    auto: { isOn: () => auto.on, start: () => { if (!auto.on) toggleAuto(); }, stop: () => { if (auto.on) toggleAuto(); } } });
+
   // ---------- go
   screen.classList.toggle('editing', mode === 'edit');
   if (S.pref('barPinned', false)) screen.classList.add('bar-open');
@@ -808,6 +823,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
 
   return () => {
     stopCountIn();
+    if (kit) kit.cleanup();
     if (pending) S.addPractice(pending);
     clearInterval(tick); cancelAnimationFrame(auto.raf); clearTimeout(barTimer);
     window.removeEventListener('resize', onResize);
