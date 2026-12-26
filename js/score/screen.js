@@ -1,6 +1,7 @@
 // Piano sheet music screen: read, perform, edit (piano keyboard + tap the staff) and play back.
 import { h, icon, btn, sheet, toast, confirmBox, field } from '../ui.js';
 import * as S from '../store.js';
+import { countInButton, stopCountIn } from '../countin.js';
 import * as V from '../versions.js';
 import { emojiRain } from '../art.js';
 import { transposeChord } from '../theory.js';
@@ -77,6 +78,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
       tb('', 'home', () => nav('#/'), 'Home'),
       sep(),
       mode === 'view' ? tb('Edit', 'edit', () => setMode('edit'), 'Edit this music', 'accent') : tb('Done', 'check', () => setMode('view'), 'Finish editing', 'accent'),
+      countInButton({ host: screen, bpm: () => song.bpm || 80, beatsPerBar: () => (sc().time[0] === 6 || sc().time[0] === 9 || sc().time[0] === 12) && sc().time[1] === 8 ? sc().time[0] / 3 : sc().time[0], thenLabel: 'start playback', refresh: buildBar, onDone: () => { if (!player) togglePlay(); } }),
       tb(player ? 'Stop' : pausedAt != null ? 'Resume' : 'Play', player ? 'pause' : 'play', togglePlay, player ? 'Stop playback' : pausedAt != null ? 'Carry on from where you paused' : 'Play the music', 'play-btn'),
     ];
     if (playlist) items.push(sep(),
@@ -654,6 +656,7 @@ export function scoreScreen(root, songId, ctx = {}, nav) {
   requestAnimationFrame(() => scroll.focus({ preventScroll: true }));
 
   return () => {
+    stopCountIn();
     if (pending) S.addPractice(pending);
     stopPlay();
     clearInterval(tick);

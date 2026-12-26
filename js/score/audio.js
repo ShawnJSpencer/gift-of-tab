@@ -160,3 +160,13 @@ export function reference(midi, a4 = 440, secs = 1.8) {
   g.connect(master);
   [[1, 'triangle', 1], [2, 'sine', 0.25]].forEach(([mul, type, amp]) => { const o = c.createOscillator(), og = c.createGain(); o.type = type; o.frequency.value = f * mul; og.gain.value = amp; o.connect(og); og.connect(g); o.start(t); o.stop(t + secs + 0.6); });
 }
+
+// A metronome click for the count-in (higher and louder on the accent).
+export function click(accent = false) {
+  const c = ac(); unlock(c); const t = c.currentTime + 0.01;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4000;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.16 : 0.1, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+  o.connect(lp); lp.connect(g); g.connect(master); o.start(t); o.stop(t + 0.09);
+}

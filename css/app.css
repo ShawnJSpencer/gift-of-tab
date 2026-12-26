@@ -817,3 +817,23 @@ html.stage .tech-svg .ev.playing .playbox { fill: rgba(197, 222, 211, .10); stro
 .inbox-main { display: flex; flex-direction: column; flex: 1; min-width: 150px; }
 .inbox-main b { font-size: 1.1rem; } .inbox-main span { color: var(--muted); font-weight: 700; font-size: .88rem; }
 .inbox-btns { display: flex; gap: 8px; margin-left: auto; }
+
+/* ---- count-in: big countdown along the bottom, the first line of the tab stays visible */
+.countin { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); z-index: 70;
+  display: flex; flex-direction: column; align-items: center; min-width: min(44vw, 340px); padding: 6px 34px 14px; border-radius: 36px;
+  background: rgba(255, 251, 244, .9); color: var(--rust); box-shadow: 0 18px 50px rgba(0,0,0,.25), 0 0 0 4px rgba(228,151,42,.55);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: pointer; user-select: none; }
+.countin .ci-num { font-family: var(--display); font-size: min(28vh, 42vw); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-shadow: 4px 4px 0 var(--amber); }
+.countin .ci-sub { white-space: nowrap; font-weight: 900; font-size: .95rem; color: var(--muted); letter-spacing: .03em; margin-top: -2px; }
+.countin.last { box-shadow: 0 18px 50px rgba(0,0,0,.25), 0 0 0 5px var(--rust); }
+.countin.go { background: var(--teal); color: #fff; } .countin.go .ci-num { text-shadow: none; } .countin.go .ci-sub { color: #fff; }
+.countin .ci-num.pop { animation: ciPop .32s cubic-bezier(.2,1.4,.4,1); }
+@keyframes ciPop { from { transform: scale(1.35); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+html.stage .countin { background: rgba(30, 24, 23, .88); color: #FFB15E; box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 4px rgba(228,151,42,.6); }
+html.stage .countin .ci-num { text-shadow: 4px 4px 0 rgba(178,64,24,.9); }
+html.stage .countin .ci-sub { color: #cdbfb9; }
+@media (prefers-reduced-motion: reduce) { .countin .ci-num.pop { animation: none; } }
+.countin-menu .pop-item small { margin-left: auto; font-weight: 800; color: var(--muted); font-size: .75rem; }
+.countin-menu .pop-item:disabled { opacity: .4; }
+.countin-menu .pop-hint { font-size: .8rem; color: var(--muted); padding: 2px 10px 6px; font-weight: 700; }
+.countin-menu .switch-row { padding: 6px 10px; font-weight: 800; font-size: .9rem; }

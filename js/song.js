@@ -1,6 +1,7 @@
 // Song screen: view / edit / stage performance.
 import { h, icon, btn, sheet, toast, confirmBox, field } from './ui.js';
 import * as S from './store.js';
+import { countInButton, stopCountIn } from './countin.js';
 import { TUNINGS, INSTRUMENTS, COMMON_CHORDS, voicing, transposeChord, isChord, SHARPS } from './theory.js';
 import { uid, newTabBlock, newMeasure, emptyCol, resizeStrings, songChords } from './model.js';
 import { chordDiagram, emojiRain, logo } from './art.js';
@@ -70,6 +71,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
     items.push(sep(),
       tb('', 'minus', () => fontSize(-1), 'Smaller text'), h('span', { class: 'tb-label' }, 'Aa'), tb('', 'plus', () => fontSize(1), 'Bigger text'),
       sep(),
+      countInButton({ host: screen, bpm: () => song.bpm || 0, beatsPerBar: () => song.beats || 4, thenLabel: 'start auto-scroll', refresh: buildBar, onDone: () => { if (!auto.on) toggleAuto(); } }),
       tb(auto.on ? 'Stop' : 'Scroll', auto.on ? 'pause' : 'scroll', toggleAuto, 'Auto-scroll'),
       tb('', 'minus', () => setSpeed(-1), 'Slower scroll'), h('span', { class: 'tb-label speed' }, speedLabel()), tb('', 'plus', () => setSpeed(1), 'Faster scroll'),
       sep(),
@@ -805,6 +807,7 @@ export function songScreen(root, songId, ctx = {}, nav) {
   requestAnimationFrame(() => scroll.focus({ preventScroll: true }));
 
   return () => {
+    stopCountIn();
     if (pending) S.addPractice(pending);
     clearInterval(tick); cancelAnimationFrame(auto.raf); clearTimeout(barTimer);
     window.removeEventListener('resize', onResize);

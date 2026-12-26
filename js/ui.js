@@ -23,6 +23,7 @@ export const ICON = {
   menu: P('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   home: P('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>'),
   plus: P('<path d="M12 5v14M5 12h14"/>'),
+  clock: P('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5M12 2.5V5"/>'),
   mic: P('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>'),
   swap: P('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
   tuner: P('<path d="M4.5 16a8 8 0 1 1 15 0"/><path d="M12 16l3.5-6"/><circle cx="12" cy="16" r="1.4"/>'),
